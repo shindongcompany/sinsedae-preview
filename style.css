@@ -668,13 +668,18 @@ h1, h2, h3 { color: var(--slate); margin: 0; letter-spacing: -0.035em; line-heig
 .case-card:hover .case-thumb img { transform: scale(1.03); }
 .case-n { position: absolute; right: 12px; bottom: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(20,28,33,.7); color: var(--white); font-size: 12px; font-weight: 650; }
 .case-card .post-tags:empty { display: none; }
+.case-mat { position: absolute; left: 12px; top: 12px; padding: 6px 14px; border-radius: 999px; background: var(--gold, #C9A46A); color: #1B2329; font-size: 15px; font-weight: 800; letter-spacing: -0.02em; box-shadow: 0 2px 8px rgba(20,28,33,.25); }
+.cd-mat { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 4px; }
+.cd-mat:empty { display: none; }
+.cd-mat span { font-size: 14px; font-weight: 600; color: var(--muted); }
+.cd-mat b { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; color: var(--slate); }
 .case-title { display: block; margin-top: 12px; color: var(--slate); font-size: 19px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.4; }
 .case-meta { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
 .case-card .draft-note { display: block; margin: 4px 0 0; font-size: 13px; }
 .case-dialog { border: 0; padding: 0; border-radius: 24px; width: min(1040px, 94vw); max-height: 92vh; overflow: auto; color: var(--body); box-shadow: 0 24px 60px rgba(20,28,33,.3); }
 .case-dialog[open] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .case-dialog::backdrop { background: rgba(20,28,33,.6); }
-.cd-media { background: var(--slate); }
+.cd-media { background: var(--slate); min-width: 0; }
 .cd-media > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .cd-thumbs { display: flex; gap: 8px; padding: 10px; overflow-x: auto; }
 .cd-thumbs button { flex: none; width: 72px; height: 54px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; opacity: .55; }
@@ -690,7 +695,7 @@ h1, h2, h3 { color: var(--slate); margin: 0; letter-spacing: -0.035em; line-heig
 .cd-close::after { transform: rotate(-45deg); }
 @media (max-width: 960px) {
   .case-grid { grid-template-columns: 1fr 1fr; }
-  .case-dialog[open] { grid-template-columns: 1fr; }
+  .case-dialog[open] { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .case-grid { grid-template-columns: 1fr; }

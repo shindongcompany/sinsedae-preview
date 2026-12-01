@@ -487,28 +487,30 @@
     const CASES = (window.CASES || []).map((c, i) => ({ ...c, k: `c${i}` }));
     const PAGE = 12;
     const qs = new URLSearchParams(location.search);
-    const state = { service: qs.get('service') || '', region: qs.get('region') || '', n: PAGE };
+    const state = { material: qs.get('material') || '', region: qs.get('region') || '', n: PAGE };
     const box = $('#filters');
     const count = $('#list-count');
     const more = $('#list-more');
     // 지역이 적힌 사례가 없으면 지역 필터는 숨김
     if (!CASES.some((c) => c.region)) { $('.filter-row[data-key="region"]', box).hidden = true; state.region = ''; }
     // 사례가 하나도 없는 공종·지역 버튼은 숨김 (사례가 생기면 자동으로 나타남)
-    const has = { service: (v) => CASES.some((c) => c.service === v),
+    const has = { material: (v) => CASES.some((c) => c.material === v),
       region: (v) => CASES.some((c) => (v === '기타' ? c.region && !MAIN5.includes(c.region) : c.region === v)) };
     $$('.filter-row', box).forEach((row) => $$('button[data-v]', row).forEach((b) => {
       const v = b.dataset.v;
       if (v && !has[row.dataset.key](v)) { b.hidden = true; if (state[row.dataset.key] === v) state[row.dataset.key] = ''; }
     }));
     const src = (u) => (/^https?:/.test(u) ? u : `../${u}`);
-    const match = (c) => (!state.service || c.service === state.service)
+    const SVC = { 기와: '기와형', 외벽: '외벽' }; // 자재 옆에 덧붙여 보여 줄 공종
+    const match = (c) => (!state.material || c.material === state.material)
       && (!state.region || (state.region === '기타' ? c.region && !MAIN5.includes(c.region) : c.region === state.region));
     const render = () => {
       const hit = CASES.filter(match);
       caseGrid.innerHTML = hit.slice(0, state.n).map((c) => `<button type="button" class="case-card" data-k="${c.k}">
-        <span class="case-thumb"><img src="${esc(src(c.photos[0]))}" alt="" loading="lazy">${c.photos.length > 1 ? `<span class="case-n">사진 ${c.photos.length}장</span>` : ''}</span>
-        <span class="post-tags">${[c.region, c.service].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</span>
+        <span class="case-thumb"><img src="${esc(src(c.photos[0]))}" alt="" loading="lazy">${c.material ? `<span class="case-mat">${esc(c.material)}</span>` : ''}${c.photos.length > 1 ? `<span class="case-n">사진 ${c.photos.length}장</span>` : ''}</span>
+        <span class="post-tags">${[c.region, SVC[c.service]].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</span>
         <span class="case-title">${esc(c.title)}</span>
+        ${c.client ? `<span class="case-meta">발주처 ${esc(c.client)}</span>` : ''}
         ${c.period ? `<span class="case-meta">공사 기간 ${esc(c.period)}</span>` : ''}
         ${c.draft ? '<em class="draft-note">시안용 임시 사례</em>' : ''}
       </button>`).join('') || '<p class="blog-empty">조건에 맞는 사례가 아직 없습니다.</p>';
@@ -528,9 +530,10 @@
       thumbs.innerHTML = c.photos.length > 1 ? c.photos.map((u, i) => `<button type="button" aria-label="사진 ${i + 1}"><img src="${esc(src(u))}" alt=""></button>`).join('') : '';
       $$('button', thumbs).forEach((b, i) => b.addEventListener('click', () => setBig(c.photos[i], i)));
       setBig(c.photos[0], 0);
-      $('#cd-tags').innerHTML = [c.region, c.service].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
+      $('#cd-tags').innerHTML = [c.region, SVC[c.service]].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
+      $('#cd-mat').innerHTML = c.material ? `<span>사용 자재</span><b>${esc(c.material)}</b>` : '';
       $('#cd-title').textContent = c.title;
-      $('#cd-meta').innerHTML = [['지역', c.region], ['공사 기간', c.period], ['자재', c.material]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+      $('#cd-meta').innerHTML = [['발주처', c.client], ['지역', c.region], ['공사 기간', c.period]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
       $('#cd-note').textContent = c.note || '';
       $('#cd-quote').href = `../contact/?type=${encodeURIComponent(TYPE[c.service] || '')}&interest=${encodeURIComponent(c.title)}`;
       dlg.showModal();

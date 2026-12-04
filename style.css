@@ -315,6 +315,9 @@ h1, h2, h3 { color: var(--slate); margin: 0; letter-spacing: -0.035em; line-heig
 .field.has-error input, .field.has-error select { border-color: var(--danger); background: #FBF1EF; }
 .err { display: none; color: var(--danger); font-size: 14px; margin: 6px 0 0; }
 .has-error .err, .err.show { display: block; }
+.err a { color: inherit; font-weight: 700; text-underline-offset: 3px; }
+.form-preview-note { margin: 0 0 12px; }
+.form-preview-note a { color: var(--slate); font-weight: 700; text-underline-offset: 3px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips label { margin: 0; font-weight: 550; cursor: pointer; }
 .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -498,6 +501,8 @@ h1, h2, h3 { color: var(--slate); margin: 0; letter-spacing: -0.035em; line-heig
 
 /* 회사 소개 */
 .about-ceo { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; padding-top: var(--sec); padding-bottom: var(--sec); }
+.about-ceo-text-only { grid-template-columns: minmax(0, 760px); }
+.about-ceo-text-only .ceo-text p + p { margin-top: 14px; }
 .ceo-photo { margin: 0; width: 100%; max-width: 380px; }
 .ceo-photo .slot { aspect-ratio: 4 / 5; }
 .ceo-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 18%; border-radius: 28px; background: var(--mist); }

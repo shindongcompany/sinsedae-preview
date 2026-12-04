@@ -430,7 +430,10 @@
           state[key] = b.dataset.v;
           $$('button', row).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
           const u = new URL(location.href);
-          ['service', 'region'].forEach((k) => (state[k] ? u.searchParams.set(k, state[k]) : u.searchParams.delete(k)));
+          ['service', 'material', 'region'].forEach((k) => {
+            if (!(k in state)) return;
+            if (state[k]) u.searchParams.set(k, state[k]); else u.searchParams.delete(k);
+          });
           history.replaceState(null, '', u);
           onChange();
         });
@@ -493,7 +496,14 @@
     const more = $('#list-more');
     // 지역이 적힌 사례가 없으면 지역 필터는 숨김
     if (!CASES.some((c) => c.region)) { $('.filter-row[data-key="region"]', box).hidden = true; state.region = ''; }
-    // 자재 필터는 모두 표시하고, 시공 사례가 있는 지역만 표시합니다.
+    // 사례가 있는 자재와 지역만 필터에 표시합니다.
+    $$('button[data-v]', $('.filter-row[data-key="material"]', box)).forEach((b) => {
+      const v = b.dataset.v;
+      if (v && !CASES.some((c) => c.material === v)) {
+        b.hidden = true;
+        if (state.material === v) state.material = '';
+      }
+    });
     $$('button[data-v]', $('.filter-row[data-key="region"]', box)).forEach((b) => {
       const v = b.dataset.v;
       if (v && !CASES.some((c) => v === '기타' ? c.region && !MAIN5.includes(c.region) : c.region === v)) {
@@ -663,6 +673,12 @@
   const submitBtn = $('#f-submit');
   const SUBMIT = submitBtn.textContent;
   const sendErr = $('#e-send');
+  if (!ENDPOINT && submitBtn) {
+    const note = document.createElement('p');
+    note.className = 'hint form-preview-note';
+    note.innerHTML = '온라인 접수 연동 전 미리보기입니다. 바로 상담은 <a href="tel:050713797436" data-cta="form-preview-tel">0507-1379-7436</a>으로 전화 주세요.';
+    submitBtn.parentElement.insertBefore(note, submitBtn);
+  }
   const showDone = () => { form.hidden = true; done.hidden = false; done.focus(); };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -696,7 +712,12 @@
       cta: `${document.body.dataset.page} / ${sessionStorage.getItem('sd_cta') || '직접 스크롤'}`,
       website: form.website.value,
     };
-    if (!ENDPOINT) { console.info('[시안 모드] 전송하지 않음', { ...payload, photos: photos.length }); showDone(); return; }
+    if (!ENDPOINT) {
+      sendErr.innerHTML = '온라인 견적 접수는 오픈 전 준비 중이라 전송되지 않았습니다. 실제 상담은 <a href="tel:050713797436" data-cta="form-fallback-tel">0507-1379-7436</a>으로 전화 주시면 대표가 직접 안내해 드립니다.';
+      sendErr.classList.add('show');
+      sendErr.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+      return;
+    }
 
     submitBtn.disabled = true;
     submitBtn.textContent = '보내는 중…';

@@ -493,13 +493,14 @@
     const more = $('#list-more');
     // 지역이 적힌 사례가 없으면 지역 필터는 숨김
     if (!CASES.some((c) => c.region)) { $('.filter-row[data-key="region"]', box).hidden = true; state.region = ''; }
-    // 사례가 하나도 없는 공종·지역 버튼은 숨김 (사례가 생기면 자동으로 나타남)
-    const has = { material: (v) => CASES.some((c) => c.material === v),
-      region: (v) => CASES.some((c) => (v === '기타' ? c.region && !MAIN5.includes(c.region) : c.region === v)) };
-    $$('.filter-row', box).forEach((row) => $$('button[data-v]', row).forEach((b) => {
+    // 자재 필터는 모두 표시하고, 시공 사례가 있는 지역만 표시합니다.
+    $$('button[data-v]', $('.filter-row[data-key="region"]', box)).forEach((b) => {
       const v = b.dataset.v;
-      if (v && !has[row.dataset.key](v)) { b.hidden = true; if (state[row.dataset.key] === v) state[row.dataset.key] = ''; }
-    }));
+      if (v && !CASES.some((c) => v === '기타' ? c.region && !MAIN5.includes(c.region) : c.region === v)) {
+        b.hidden = true;
+        if (state.region === v) state.region = '';
+      }
+    });
     const src = (u) => (/^https?:/.test(u) ? u : `../${u}`);
     const SVC = { 기와: '기와형', 외벽: '외벽' }; // 자재 옆에 덧붙여 보여 줄 공종
     const match = (c) => (!state.material || c.material === state.material)
@@ -524,7 +525,7 @@
     const dlg = $('#case-dialog');
     const big = $('#cd-img');
     const thumbs = $('#cd-thumbs');
-    const TYPE = { 기와: '지붕 교체', 징크: '지붕 교체', 칼라강판: '지붕 교체', 옥상방수: '옥상 방수', 빗물받이: '빗물받이', 외벽: '외벽' };
+    const TYPE = { 지붕: '지붕 교체', 기와: '지붕 교체', 징크: '지붕 교체', 칼라강판: '지붕 교체', 옥상방수: '옥상 방수', 빗물받이: '빗물받이', 외벽: '외벽' };
     const open = (c) => {
       const setBig = (u, i) => { big.src = src(u); big.alt = `${c.title} 사진 ${i + 1}`; $$('button', thumbs).forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
       thumbs.innerHTML = c.photos.length > 1 ? c.photos.map((u, i) => `<button type="button" aria-label="사진 ${i + 1}"><img src="${esc(src(u))}" alt=""></button>`).join('') : '';

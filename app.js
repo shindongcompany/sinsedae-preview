@@ -3,7 +3,6 @@
 (() => {
   document.documentElement.classList.add('js');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -54,40 +53,6 @@
     menuBtn.addEventListener('click', () => setMenu(menu.hidden));
     menu.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); menuBtn.focus(); } });
-  }
-
-  /* 카카오톡 상담 버튼: 채널 주소가 있으면 새 창으로 채팅, 없으면 시안에서는 안내만 / 오픈 때는 숨김 */
-  const KAKAO = (CFG.KAKAO_URL || '').trim();
-  $$('.kakao-link').forEach((a) => {
-    if (KAKAO) { a.href = KAKAO; a.target = '_blank'; a.rel = 'noopener'; return; }
-    if (!CFG.SHOW_DRAFT_SLOTS) { a.remove(); return; }
-    a.addEventListener('click', (e) => { e.preventDefault(); toast('카카오톡 채널 주소를 받으면 이 버튼이 채팅으로 연결됩니다.'); });
-  });
-  document.body.classList.toggle('has-kakao', !!(KAKAO || CFG.SHOW_DRAFT_SLOTS));
-  function toast(msg) {
-    let t = $('.toast');
-    if (!t) { t = document.createElement('p'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
-  }
-
-  /* PC에서 전화 링크: 걸 수 없으니 번호를 크게 보여 주고 복사 */
-  const telDialog = $('#tel-dialog');
-  if (telDialog && finePointer && telDialog.showModal) {
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest('a[href^="tel:"]');
-      if (!a) return;
-      e.preventDefault();
-      $('#tel-copy').textContent = '번호 복사';
-      telDialog.showModal();
-    });
-    $('#tel-copy').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText('0507-1379-7436'); $('#tel-copy').textContent = '복사했습니다'; } catch (err) { $('#tel-copy').textContent = '복사하지 못했습니다'; }
-    });
-    $('#tel-close').addEventListener('click', () => telDialog.close());
-    telDialog.addEventListener('click', (e) => { if (e.target === telDialog) telDialog.close(); });
   }
 
   /* ───────── 메인 히어로: 영상 · 카피 모션 ───────── */
@@ -337,7 +302,7 @@
       '#cases .sec-head', '#cases .ba', '#cases .gallery', '#reviews .h-section', '#review-grid', '.cta-band-in',
       '.process .h-section', '.steps-wrap', '.area-copy .h-section', '.area-list', '.area-map',
       '#blog .sec-head', '#blog .lead', '#blog-grid', '.faq .h-section', '.faq details', '.faq .more-link',
-      '.quote-intro', '.quote-form'];
+      '.quote-intro', '.quote-steps'];
     const secs = $$('main > section, main > aside').filter((x) => x !== hero);
     secs.forEach((sec) => {
       $$(REVEAL.join(','), sec).forEach((el, i) => { el.setAttribute('data-reveal', ''); el.style.setProperty('--d', i); });
@@ -535,7 +500,6 @@
     const dlg = $('#case-dialog');
     const big = $('#cd-img');
     const thumbs = $('#cd-thumbs');
-    const TYPE = { 지붕: '지붕 교체', 기와: '지붕 교체', 징크: '지붕 교체', 칼라강판: '지붕 교체', 옥상방수: '옥상 방수', 빗물받이: '빗물받이', 외벽: '외벽' };
     const open = (c) => {
       const setBig = (u, i) => { big.src = src(u); big.alt = `${c.title} 사진 ${i + 1}`; $$('button', thumbs).forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
       thumbs.innerHTML = c.photos.length > 1 ? c.photos.map((u, i) => `<button type="button" aria-label="사진 ${i + 1}"><img src="${esc(src(u))}" alt=""></button>`).join('') : '';
@@ -546,7 +510,6 @@
       $('#cd-title').textContent = c.title;
       $('#cd-meta').innerHTML = [['발주처', c.client], ['지역', c.region], ['공사 기간', c.period]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
       $('#cd-note').textContent = c.note || '';
-      $('#cd-quote').href = `../contact/?type=${encodeURIComponent(TYPE[c.service] || '')}&interest=${encodeURIComponent(c.title)}`;
       dlg.showModal();
     };
     caseGrid.addEventListener('click', (e) => {
@@ -583,164 +546,5 @@
     $$('.svc').forEach((s) => obs.observe(s));
   }
 
-  /* ───────── CTA: 누른 위치 기록 + 견적 폼 미리 채우기 ───────── */
-  const form = $('#quote-form');
-  let interest = '';
-  const interestBox = $('#interest');
-  const setInterest = (v) => {
-    interest = v || '';
-    if (!interestBox) return;
-    interestBox.hidden = !interest;
-    $('span', interestBox).textContent = interest ? `보고 온 공사: ${interest}` : '';
-  };
-  const prefill = ({ type, region, interest: inter, focus }) => {
-    if (!form) return;
-    if (type) $$('input[name="type"]', form).forEach((c) => { if (c.value === type) c.checked = true; });
-    if (region) form.region.value = MAIN5.includes(region) ? region : '그 밖의 지역';
-    if (inter) setInterest(inter);
-    if (focus === 'photo') setTimeout(() => $('#f-photo').focus({ preventScroll: true }), reduce ? 0 : 700);
-  };
-  if (interestBox) $('button', interestBox).addEventListener('click', () => setInterest(''));
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-cta], a[data-region], a[data-type]');
-    if (!a) return;
-    if (a.dataset.cta) sessionStorage.setItem('sd_cta', a.dataset.cta);
-    if (a.getAttribute('href') === '#quote') prefill(a.dataset);
-  });
-  if (form) {
-    const q = new URLSearchParams(location.search);
-    prefill({ type: q.get('type'), region: q.get('region'), interest: q.get('interest') });
-  }
-
-  /* 유입 정보: 광고 파라미터·UTM을 세션에 보관해 접수 시 함께 기록 */
-  const qs0 = new URLSearchParams(location.search);
-  if ([...qs0.keys()].some((k) => /^(utm_|n_)/.test(k))) {
-    sessionStorage.setItem('sd_src', JSON.stringify({
-      source: ['utm_source', 'utm_medium', 'utm_campaign', 'n_media', 'n_ad_group'].map((k) => qs0.get(k)).filter(Boolean).join(' / '),
-      keyword: qs0.get('n_keyword') || qs0.get('n_query') || qs0.get('utm_term') || '',
-    }));
-  }
-  if (!sessionStorage.getItem('sd_src') && document.referrer && new URL(document.referrer).host !== location.host) {
-    sessionStorage.setItem('sd_src', JSON.stringify({ source: new URL(document.referrer).hostname, keyword: '' }));
-  }
-
-  /* ───────── 견적 신청 폼 ───────── */
-  if (!form) { requestTick(); return; }
-  const photoBox = $('#photos');
-  const photoAdd = $('.photo-add', photoBox);
-  const photoInput = $('#f-photo');
-  const photos = [];
-  const shrink = (file) => new Promise((ok, no) => {
-    const url = URL.createObjectURL(file);
-    const im = new Image();
-    im.onload = () => {
-      const s = Math.min(1, 1600 / Math.max(im.width, im.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      ok(c.toDataURL('image/jpeg', 0.82));
-    };
-    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('이미지를 읽을 수 없습니다.')); };
-    im.src = url;
-  });
-  const drawPhotos = () => {
-    $$('.photo-thumb', photoBox).forEach((n) => n.remove());
-    photos.forEach((data, i) => {
-      const d = document.createElement('div');
-      d.className = 'photo-thumb';
-      d.innerHTML = `<img src="${data}" alt="첨부 사진 ${i + 1}"><button type="button" aria-label="사진 ${i + 1} 삭제">×</button>`;
-      $('button', d).addEventListener('click', () => { photos.splice(i, 1); drawPhotos(); });
-      photoBox.insertBefore(d, photoAdd);
-    });
-    photoAdd.hidden = photos.length >= 3;
-  };
-  photoInput.addEventListener('change', async () => {
-    for (const f of [...photoInput.files].slice(0, 3 - photos.length)) {
-      try { photos.push(await shrink(f)); } catch (err) { /* 읽을 수 없는 파일은 건너뜀 */ }
-    }
-    photoInput.value = '';
-    drawPhotos();
-  });
-
-  const done = $('#quote-done');
-  const phone = form.phone;
-  phone.addEventListener('input', () => {
-    const d = phone.value.replace(/\D/g, '').slice(0, 11);
-    phone.value = d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
-  });
-  const mark = (el, ok) => el.closest('.field').classList.toggle('has-error', !ok);
-  const submitBtn = $('#f-submit');
-  const SUBMIT = submitBtn.textContent;
-  const sendErr = $('#e-send');
-  if (!ENDPOINT && submitBtn) {
-    const note = document.createElement('p');
-    note.className = 'hint form-preview-note';
-    note.innerHTML = '온라인 접수 연동 전 미리보기입니다. 바로 상담은 <a href="tel:050713797436" data-cta="form-preview-tel">0507-1379-7436</a>으로 전화 주세요.';
-    submitBtn.parentElement.insertBefore(note, submitBtn);
-  }
-  const showDone = () => { form.hidden = true; done.hidden = false; done.focus(); };
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (form.website.value) return;
-    sendErr.classList.remove('show');
-    const agree = $('#f-agree');
-    const checks = [
-      [form.name.value.trim().length > 0, form.name],
-      [/^01[016789]-?\d{3,4}-?\d{4}$/.test(phone.value), phone],
-      [!!form.region.value, form.region],
-    ];
-    checks.forEach(([ok, el]) => mark(el, ok));
-    $('#e-agree').classList.toggle('show', !agree.checked);
-    const first = [...checks, [agree.checked, agree]].find(([ok]) => !ok);
-    if (first) { first[1].focus(); return; }
-
-    const src = JSON.parse(sessionStorage.getItem('sd_src') || 'null') || { source: '직접 방문', keyword: '' };
-    const types = $$('input[name="type"]:checked', form).map((c) => c.value);
-    if (interest) types.push(`관심: ${interest}`);
-    const payload = {
-      name: form.name.value.trim(),
-      phone: phone.value,
-      region: form.region.value,
-      types,
-      message: form.message.value.trim(),
-      photos: photos.map((data) => ({ data })),
-      agree: true,
-      source: src.source,
-      keyword: src.keyword,
-      device: matchMedia('(max-width: 640px)').matches ? '모바일' : 'PC',
-      cta: `${document.body.dataset.page} / ${sessionStorage.getItem('sd_cta') || '직접 스크롤'}`,
-      website: form.website.value,
-    };
-    if (!ENDPOINT) {
-      sendErr.innerHTML = '온라인 견적 접수는 오픈 전 준비 중이라 전송되지 않았습니다. 실제 상담은 <a href="tel:050713797436" data-cta="form-fallback-tel">0507-1379-7436</a>으로 전화 주시면 대표가 직접 안내해 드립니다.';
-      sendErr.classList.add('show');
-      sendErr.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
-      return;
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = '보내는 중…';
-    try {
-      // text/plain으로 보내면 브라우저 사전 요청(CORS preflight) 없이 Apps Script로 바로 전달됨
-      const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
-      const d = await res.json();
-      if (!d.ok) throw new Error(d.error || '접수에 실패했습니다.');
-      // TODO(오픈 시): 네이버 프리미엄 로그분석 전환 스크립트(신청 완료)를 여기서 호출
-      if (window.gtag) window.gtag('event', 'generate_lead', { region: payload.region, cta: payload.cta });
-      showDone();
-    } catch (err) {
-      sendErr.textContent = `${err.message && !/fetch|network/i.test(err.message) ? err.message : '네트워크 문제로 접수하지 못했습니다.'} 0507-1379-7436으로 전화 주시면 바로 상담해 드립니다.`;
-      sendErr.classList.add('show');
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = SUBMIT;
-    }
-  });
-  ['input', 'change'].forEach((ev) => form.addEventListener(ev, (e) => {
-    const f = e.target.closest('.field');
-    if (f) f.classList.remove('has-error');
-    if (e.target.id === 'f-agree') $('#e-agree').classList.remove('show');
-  }));
   requestTick();
 })();

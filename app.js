@@ -3,6 +3,7 @@
 (() => {
   document.documentElement.classList.add('js');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isNarrow = () => matchMedia('(max-width: 960px)').matches;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -44,15 +45,56 @@
   const menuBtn = $('.menu-btn');
   const menu = $('#m-menu');
   if (menuBtn && menu) {
-    const setMenu = (open) => {
+    const bgTargets = [$('#main'), $('#footer'), $('.mobile-bar'), $('.float-dock')].filter(Boolean);
+    const isVisible = (el) => !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+    const getTrapItems = () => [menuBtn, ...$$('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])', menu)].filter(isVisible);
+    const restoreFocusTarget = () => {
+      if (isVisible(menuBtn)) return menuBtn;
+      return $('.site-header .nav a') || $('.site-header .brand') || $('a[href], button', header);
+    };
+    const setMenu = (open, { restoreFocus = false } = {}) => {
       menu.hidden = !open;
       menuBtn.setAttribute('aria-expanded', String(open));
       menuBtn.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기');
       document.body.classList.toggle('menu-open', open);
+      bgTargets.forEach((el) => { el.inert = open; });
+      if (open) {
+        const firstInMenu = $('a[href], button:not([disabled])', menu);
+        if (firstInMenu) firstInMenu.focus();
+      } else if (restoreFocus) {
+        const target = restoreFocusTarget();
+        if (target && isVisible(target)) target.focus();
+      }
     };
-    menuBtn.addEventListener('click', () => setMenu(menu.hidden));
+    menuBtn.addEventListener('click', () => setMenu(menu.hidden, { restoreFocus: !menu.hidden }));
     menu.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); menuBtn.focus(); } });
+    addEventListener('keydown', (e) => {
+      if (menu.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenu(false, { restoreFocus: true });
+        return;
+      }
+      if (e.key === 'Tab') {
+        const items = getTrapItems();
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const cur = document.activeElement;
+        const idx = items.indexOf(cur);
+        if (e.shiftKey) {
+          if (idx <= 0) { e.preventDefault(); last.focus(); }
+        } else {
+          if (idx === -1 || idx >= items.length - 1) { e.preventDefault(); first.focus(); }
+        }
+      }
+    });
+    const mqDesktop = matchMedia('(min-width: 961px)');
+    const closeOnDesktop = () => {
+      if (mqDesktop.matches && !menu.hidden) setMenu(false, { restoreFocus: true });
+    };
+    if (mqDesktop.addEventListener) mqDesktop.addEventListener('change', closeOnDesktop);
+    onResizeFns.push(closeOnDesktop);
   }
 
   /* ───────── 메인 히어로: 영상 · 카피 모션 ───────── */
@@ -152,15 +194,16 @@
     const handN = $('#hand-n');
     let handImgs = [];
     const update = () => {
-      if (!near(promise)) return;
-      // 고정 구간을 4칸으로 나눠 한 칸마다 문구 하나씩 (움직임 줄이기면 전부)
-      const n = reduce ? items.length : Math.min(items.length, Math.floor(progressIn(promise) * items.length) + 1);
+      if (!near(promise) && !isNarrow()) return;
+      // 모바일(<=960px)과 움직임 줄이기에서는 네 가지 약속을 한 번에 표시
+      const n = (reduce || isNarrow()) ? items.length : Math.min(items.length, Math.floor(progressIn(promise) * items.length) + 1);
       items.forEach((li, i) => li.classList.toggle('is-in', i < n));
       fingers.forEach((f) => f.classList.toggle('up', +f.dataset.n <= n));
       handImgs.forEach((im, i) => { im.classList.toggle('on', i + 1 === n); im.classList.toggle('idle', n === 0 && i === 0); });
       handN.textContent = n;
     };
     onScrollFns.push(update);
+    onResizeFns.push(update);
     /* 3D 손 이미지: img/hand/hand-1~4.png 가 모두 있으면 손가락 개수별 이미지로 교체 */
     Promise.all([1, 2, 3, 4].map((i) => new Promise((ok, no) => {
       const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `img/hand/hand-${i}.png`; im.alt = '';
@@ -248,9 +291,19 @@
     buildMap(box);
     const items = $$('.area-list li');
     let step = -2;
-    onScrollFns.push(() => {
+    const updateArea = () => {
+      if (reduce || isNarrow()) {
+        if (step === 99) return;
+        step = 99;
+        ORDER.forEach((key, i) => {
+          $$(`[data-key="${key}"]`, box).forEach((el) => { el.classList.add('on'); el.classList.remove('now'); });
+          items[i].classList.add('on');
+          items[i].classList.remove('now');
+        });
+        return;
+      }
       if (!near(area)) return;
-      const p = reduce ? 1 : progressIn(area);
+      const p = progressIn(area);
       const s = Math.min(ORDER.length, Math.floor(p * (ORDER.length + 1.2))); // 0~4: 하나씩, 5: 전체
       if (s === step) return;
       step = s;
@@ -261,7 +314,9 @@
         items[i].classList.toggle('on', on && !now);
         items[i].classList.toggle('now', now);
       });
-    });
+    };
+    onScrollFns.push(updateArea);
+    onResizeFns.push(() => { step = -2; updateArea(); });
   }
   $$('[data-map="static"]').forEach((box) => {
     buildMap(box);
@@ -274,7 +329,6 @@
      - 시공 분야·방문 지역은 단계마다 멈춤 표시(.snap-mark)를 넣어 한 번에 한 항목씩
      - 섹션이 들어오면 제목과 내용이 차례로 올라오며 나타남 */
   if (hero && !reduce) {
-    document.documentElement.classList.add('snap');
     const marks = [];
     const addMarks = (sec, fracs) => fracs.forEach((f) => {
       const m = document.createElement('span');
@@ -284,16 +338,22 @@
       sec.appendChild(m);
       marks.push(m);
     });
-    // 네 가지 약속: 문구 4개, 각 칸의 가운데
+    // 네 가지 약속: 문구 4개, 각 칸의 가운데 (PC 전용)
     if (promise) { const n = $$('.promise-list li', promise).length; addMarks(promise, [...Array(n)].map((_, i) => (i + 0.5) / n)); }
     // 시공 분야: 공종 n개, 각 칸의 가운데 (공종 계산 floor(p*n) 과 같은 기준)
     if (service) { const n = $$('.svc-steps li', service).length; addMarks(service, [...Array(n)].map((_, i) => (i + 0.5) / n)); }
-    // 방문 지역: 5곳 하나씩 + 전체 (floor(p*6.2) 기준)
+    // 방문 지역: 5곳 하나씩 + 전체 (floor(p*6.2) 기준, PC 전용)
     if (area) addMarks(area, [0, 1, 2, 3, 4, 5].map((k) => (k + 0.5) / 6.2));
-    const placeMarks = () => marks.forEach((m) => {
-      const sec = m.parentElement;
-      m.style.top = `${Math.round((sec.offsetHeight - innerHeight) * m.dataset.f)}px`;
-    });
+    const placeMarks = () => {
+      const narrow = isNarrow();
+      document.documentElement.classList.toggle('snap', !narrow);
+      marks.forEach((m) => {
+        const sec = m.parentElement;
+        if (narrow) { m.style.display = 'none'; return; }
+        m.style.display = '';
+        m.style.top = `${Math.round(Math.max(0, sec.offsetHeight - innerHeight) * m.dataset.f)}px`;
+      });
+    };
     placeMarks();
     onResizeFns.push(placeMarks);
 
@@ -309,7 +369,7 @@
     });
     const shownIO = new IntersectionObserver((entries) => entries.forEach((e) => {
       if (e.isIntersecting) { e.target.classList.add('is-shown'); shownIO.unobserve(e.target); }
-    }), { threshold: 0.18 });
+    }), { threshold: 0.08 });
     secs.forEach((sec) => shownIO.observe(sec));
   }
 
@@ -360,14 +420,30 @@
 
   /* ───────── 블로그 글 (메인 6개 · 현장 이야기 · 시공 사례 · 시공 분야 관련 글) ───────── */
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  const normSpace = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const fixBlogText = (s) => normSpace(s).replace(/빗물이\s+세는/g, '빗물이 새는');
+  const cleanSummary = (title, summary) => {
+    const t = fixBlogText(title);
+    let s = fixBlogText(summary);
+    if (t && s.startsWith(t)) {
+      s = s.slice(t.length).replace(/^[\s:·\-–—|,./]+/, '').trim();
+    }
+    return s;
+  };
+  const postThumbAlt = (p) => {
+    const parts = [p.region, p.service].filter(Boolean);
+    return parts.length ? `${parts.join(' ')} 시공 현장 사진` : '신세대 지붕공사 현장 사진';
+  };
   const fmt = (d) => { const t = new Date(d); return `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')}`; };
   const postCard = (p) => {
     const isNew = Date.now() - new Date(p.date).getTime() < 48 * 3600e3;
     const tags = [p.region, p.service].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
+    const title = fixBlogText(p.title);
+    const summary = cleanSummary(title, p.summary);
     return `<a class="post" data-k="${esc(p.link)}" href="${esc(p.link)}" target="_blank" rel="noopener">
-      <div class="post-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${isNew ? '<span class="post-new">NEW</span>' : ''}</div>
+      <div class="post-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt="${esc(postThumbAlt(p))}" loading="lazy" referrerpolicy="no-referrer">` : ''}${isNew ? '<span class="post-new">NEW</span>' : ''}</div>
       ${tags ? `<div class="post-tags">${tags}</div>` : ''}
-      <h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p>
+      <h3>${esc(title)}</h3>${summary ? `<p>${esc(summary)}</p>` : ''}
       <time datetime="${new Date(p.date).toISOString()}">${fmt(p.date)}</time></a>`;
   };
   const emptyMsg = '<p class="blog-empty">조건에 맞는 글이 아직 없습니다. <a href="https://blog.naver.com/oppo469" target="_blank" rel="noopener">네이버 블로그에서 보기</a></p>';
@@ -452,7 +528,8 @@
   /* 시공 사례: cases-data.js (광고주 현장 사진) + 필터 + 상세 창 */
   const caseGrid = $('#case-grid');
   if (caseGrid) {
-    const CASES = (window.CASES || []).map((c, i) => ({ ...c, k: `c${i}` }));
+    const CASES = (window.CASES || []).map((c, i) => ({ ...c, id: c.id || `c${i}`, k: `c${i}` }));
+    const findCase = (key) => CASES.find((c) => c.id === key || c.k === key);
     const PAGE = 12;
     const qs = new URLSearchParams(location.search);
     const state = { material: qs.get('material') || '', region: qs.get('region') || '', n: PAGE };
@@ -483,7 +560,7 @@
     const render = () => {
       const hit = CASES.filter(match);
       caseGrid.innerHTML = hit.slice(0, state.n).map((c) => `<button type="button" class="case-card" data-k="${c.k}">
-        <span class="case-thumb"><img src="${esc(src(c.photos[0]))}" alt="" loading="lazy">${c.material ? `<span class="case-mat">${esc(c.material)}</span>` : ''}${c.photos.length > 1 ? `<span class="case-n">사진 ${c.photos.length}장</span>` : ''}</span>
+        <span class="case-thumb"><img src="${esc(src(c.photos[0]))}" alt="${esc(c.title)} 시공 완료 사진" loading="lazy">${c.material ? `<span class="case-mat">${esc(c.material)}</span>` : ''}${c.photos.length > 1 ? `<span class="case-n">사진 ${c.photos.length}장</span>` : ''}</span>
         <span class="post-tags">${[c.region, SVC[c.service]].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</span>
         <span class="case-title">${esc(c.title)}</span>
         ${c.client ? `<span class="case-meta">발주처 ${esc(c.client)}</span>` : ''}
@@ -500,9 +577,22 @@
     const dlg = $('#case-dialog');
     const big = $('#cd-img');
     const thumbs = $('#cd-thumbs');
-    const open = (c) => {
-      const setBig = (u, i) => { big.src = src(u); big.alt = `${c.title} 사진 ${i + 1}`; $$('button', thumbs).forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
-      thumbs.innerHTML = c.photos.length > 1 ? c.photos.map((u, i) => `<button type="button" aria-label="사진 ${i + 1}"><img src="${esc(src(u))}" alt=""></button>`).join('') : '';
+    const setCaseParam = (id) => {
+      const u = new URL(location.href);
+      if (id) u.searchParams.set('case', id); else u.searchParams.delete('case');
+      history.replaceState(null, '', u);
+    };
+    const photoStage = (u) => {
+      if (/-after/i.test(u)) return '시공 후';
+      if (/-before/i.test(u)) return '시공 전';
+      if (/-(finish|posco|sheet)/i.test(u)) return '마감';
+      if (/-(frame|work|ing|anchor|inside|roof)/i.test(u)) return '시공 과정';
+      return '현장';
+    };
+    const open = (c, syncUrl = true) => {
+      if (!c) return;
+      const setBig = (u, i) => { big.src = src(u); big.alt = `${c.title} ${photoStage(u)} 사진 ${i + 1}`; $$('button', thumbs).forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
+      thumbs.innerHTML = c.photos.length > 1 ? c.photos.map((u, i) => `<button type="button" aria-label="${photoStage(u)} 사진 ${i + 1}"><img src="${esc(src(u))}" alt=""></button>`).join('') : '';
       $$('button', thumbs).forEach((b, i) => b.addEventListener('click', () => setBig(c.photos[i], i)));
       setBig(c.photos[0], 0);
       $('#cd-tags').innerHTML = [c.region, SVC[c.service]].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
@@ -510,14 +600,28 @@
       $('#cd-title').textContent = c.title;
       $('#cd-meta').innerHTML = [['발주처', c.client], ['지역', c.region], ['공사 기간', c.period]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
       $('#cd-note').textContent = c.note || '';
-      dlg.showModal();
+      if (syncUrl) setCaseParam(c.id);
+      if (!dlg.open) dlg.showModal();
     };
     caseGrid.addEventListener('click', (e) => {
       const b = e.target.closest('.case-card');
-      if (b) open(CASES.find((c) => c.k === b.dataset.k));
+      if (b) open(findCase(b.dataset.k));
+    });
+    $$('[data-open-case]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        open(findCase(el.dataset.openCase));
+      });
     });
     $('#cd-close').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => setCaseParam(''));
+
+    const initCase = qs.get('case');
+    if (initCase) {
+      const hit = findCase(initCase);
+      if (hit) open(hit, false);
+    }
   }
 
   /* 시공 분야: 공종별 관련 블로그 글 3개 + 공종 탭 위치 표시 */
@@ -531,7 +635,7 @@
         const hit = ps.filter((p) => p.service === s).slice(from, from + 3);
         used[s] = from + 3;
         if (!hit.length) return;
-        box.innerHTML = `<p class="svc-cases-h">현장 이야기</p><ul>${hit.map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(p.title)}</span></a></li>`).join('')}</ul>`;
+        box.innerHTML = `<p class="svc-cases-h">관련 현장 이야기</p><ul>${hit.map((p) => { const t = fixBlogText(p.title); return `<li><a href="${esc(p.link)}" target="_blank" rel="noopener">${p.thumb ? `<img src="${esc(p.thumb)}" alt="${esc(postThumbAlt(p))}" loading="lazy" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(t)}</span></a></li>`; }).join('')}</ul>`;
       });
     });
   }

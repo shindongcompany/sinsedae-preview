@@ -74,7 +74,7 @@
 </script>
 <link rel="icon" href="../img/symbol.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="../style.css?v=1211">
+<link rel="stylesheet" href="../style.css?v=1215">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body class="no-hero" data-page="blog">
@@ -170,7 +170,7 @@
 </header>
 
 <!-- 모바일 메뉴 -->
-<div class="m-menu" id="m-menu" hidden>
+<div class="m-menu" id="m-menu" role="dialog" aria-modal="true" aria-label="모바일 메뉴" hidden>
   <nav aria-label="모바일 메뉴">
     <a href=".././">처음으로</a>
     <a href="../about/">회사 소개</a>
@@ -188,7 +188,7 @@
   <div class="wrap">
     <svg class="ph-roof" viewBox="0 0 120 40" aria-hidden="true"><path d="M3 37 L60 4 L117 37"/></svg>
     <h1>요즘 다녀온 현장</h1>
-    <p class="lead">네이버 블로그에 올린 시공 기록이 여기에 자동으로 올라옵니다. 글을 누르면 블로그에서 열립니다.</p>
+    <p class="lead">네이버 블로그에 올린 시공 기록을 모았습니다. 글을 누르면 네이버 블로그 원문으로 열립니다.</p>
   </div>
 </section>
 
@@ -235,8 +235,8 @@
 <footer class="site-footer" id="footer">
   <div class="wrap footer-grid">
     <img src="../img/logo-horizontal-white.svg" alt="신세대 지붕공사" class="footer-logo">
-    <details class="biz-details">
-      <summary>사업자 정보 보기</summary>
+    <div class="footer-biz">
+      <p class="footer-biz-h">사업자 정보</p>
       <dl class="biz">
         <div><dt>상호</dt><dd>주식회사 신세대</dd></div>
         <div><dt>대표자</dt><dd>임승빈</dd></div>
@@ -244,7 +244,7 @@
         <div><dt>주소</dt><dd>경기도 동두천시 평화로 2431(생연동)</dd></div>
         <div><dt>전화</dt><dd><a href="tel:01048648504">010-4864-8504</a></dd></div>
       </dl>
-    </details>
+    </div>
     <div class="footer-cols">
       <ul class="footer-links">
         <li><a href="../about/">회사 소개</a></li>
@@ -275,8 +275,8 @@
 
 <!-- PC에서 전화 버튼을 누르면: 번호 크게 + 복사 -->
 
-<script src="../config.js?v=1211"></script>
-<script src="../blog-data.js?v=12041306"></script>
-<script src="../app.js?v=1211"></script>
+<script src="../config.js?v=1215"></script>
+<script src="../blog-data.js?v=1215"></script>
+<script src="../app.js?v=1215"></script>
 </body>
 </html>

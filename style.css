@@ -916,3 +916,14 @@ html.snap .snap-mark { scroll-snap-align: start; scroll-snap-stop: always; }
   .rg:not(.rg-ctx) { fill: var(--steel); }
 }
 .ap-photo-auto { aspect-ratio: auto; }
+
+/* 개인정보처리방침 조항 및 시행 안내 가독성 */
+.legal h3 { margin: 28px 0 10px; font-size: 19px; font-weight: 700; color: var(--slate); letter-spacing: -0.02em; }
+.legal ul { margin: 8px 0 16px; padding-left: 20px; display: grid; gap: 8px; }
+.legal li { line-height: 1.7; color: var(--body); }
+.legal-notice-box { margin: 0 0 28px; padding: 22px 24px; border-radius: 16px; background: #F2F7F4; border: 1.5px solid #3E7B59; }
+.legal-badge { display: inline-block; margin-bottom: 10px; padding: 4px 12px; border-radius: 999px; background: #2D6A4F; color: var(--white); font-size: 13px; font-weight: 700; }
+.legal-notice-box h2 { margin: 4px 0 10px; font-size: 20px; }
+@media (max-width: 640px) {
+  .legal-notice-box { padding: 18px 16px; }
+}

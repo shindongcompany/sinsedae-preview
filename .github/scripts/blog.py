@@ -44,6 +44,23 @@ class Text(HTMLParser):
             self.parts.append(data)
 
 
+def classify(title):
+    # Explicit work takes precedence over materials or secondary damage.
+    work = set()
+    if re.search(r'옥상\s*방수', title):
+        work.add('옥상방수')
+    if re.search(r'(?:빗|처마|지붕)?\s*물\s*받이|[물선]\s*홈통', title):
+        work.add('빗물받이')
+    if work:
+        return work.pop() if len(work) == 1 else ''
+    if re.search(r'외벽\s*(?:단열|공사|마감|방수)', title):
+        return '외벽'
+    materials = set(re.findall(r'칼라강판|징크|기와(?!집)', title.replace('칼라강판기와', '칼라강판')))
+    if materials:
+        return materials.pop() if len(materials) == 1 else ''
+    return '외벽' if '외벽' in title else ''
+
+
 def parse(raw):
     if len(raw) > 2_000_000 or '<!DOCTYPE' in raw.decode('utf-8').upper():
         raise ValueError('Unexpected RSS size or DTD')
@@ -63,8 +80,7 @@ def parse(raw):
         summary = desc.value.removeprefix(title).strip()
         summary = re.split(r'(?<=[.!?])\s', summary, 1)[0]
         region = re.match(r'^(?:고양\s+)?(일산|남양주|양주|동두천|포천|연천|의정부|철원|파주|노원)(?:시|군|구)?(?:\s|,|$)', title)
-        services = set(re.findall(r'칼라강판|징크|기와(?!집)|옥상\s*방수|빗물받이|외벽', title))
-        service = re.sub(r'\s', '', services.pop()) if len(services) == 1 else ''
+        service = classify(title)
         posts[link] = dict(title=title, link=link, summary=summary[:110] + ('…' if len(summary)>110 else ''),
                            thumb=desc.thumb, date=date.astimezone(KST).isoformat(),
                            region=region[1] if region else '', service=service)
@@ -88,7 +104,7 @@ def refresh(raw):
     old = json.JSONDecoder().raw_decode(data.split(PREFIX, 1)[1])[0]
     for path in sorted(ARCHIVE.glob('*.json')):
         old.extend(json.loads(path.read_text(encoding='utf8')))
-    merged = {p['link']:p for p in old}
+    merged = {p['link']:dict(p, service=p['service'] or classify(p['title'])) for p in old}
     for link, post in incoming.items():
         previous = merged.get(link)
         if not previous or (previous['title'],previous['date']) != (post['title'],post['date']):

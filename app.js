@@ -516,7 +516,13 @@
         const response = await fetch('./archive/' + pages[0]);
         if (!response.ok) throw new Error('archive');
         const older = await response.json();
-        all.push(...older);
+        // An old tab may receive a newer archive with overlapping posts.
+        const seen = new Set(all.map((post) => post.link));
+        for (const post of older) {
+          if (seen.has(post.link)) continue;
+          seen.add(post.link);
+          all.push(post);
+        }
         pages.shift();
         state.n += PAGE;
         archive.textContent = '이전 글 불러오기';

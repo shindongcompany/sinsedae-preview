@@ -1,8 +1,8 @@
 name: Refresh Naver blog
 on:
   schedule:
-    # KST 05:17 through 02:17. Skip UTC 18 and 19.
-    - cron: '17 0-17,20-23 * * *'
+    # KST 05:17 through 01:17. Skip UTC 17 through 19.
+    - cron: '17 0-16,20-23 * * *'
   workflow_dispatch:
 
 permissions:
@@ -23,13 +23,13 @@ jobs:
         id: clock
         run: |
           case "$(TZ=Asia/Seoul date +%H)" in
-            03|04) echo 'skip=true' >> "$GITHUB_OUTPUT" ;;
+            02|03|04) echo 'skip=true' >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: actions/checkout@v4
         if: steps.clock.outputs.skip != 'true'
         with:
           ref: main
-      - name: Publish only changed snapshots
+      - name: Update snapshot and reconcile Pages
         if: steps.clock.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,18 +37,19 @@ jobs:
           set -euo pipefail
           allowed() {
             case "$(TZ=Asia/Seoul date +%H)" in
-              03|04) exit 0 ;;
+              02|03|04) exit 0 ;;
             esac
           }
           allowed
           python3 .github/scripts/blog.py
           git add blog-data.js blog/index.html cases/index.html index.html service/index.html
           if test -d blog/archive; then git add blog/archive; fi
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh Naver blog snapshot'
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh Naver blog snapshot'
+            allowed
+            git push origin HEAD:main
+          fi
           allowed
-          git push origin HEAD:main
-          # Token pushes do not trigger a branch-based Pages build.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          python3 .github/scripts/pages.py

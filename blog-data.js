@@ -79,7 +79,7 @@ window.BLOG_POSTS = [
     "thumb": "https://blogthumb.pstatic.net/MjAyNjEyMTBfMTg1/MDAxNzk2ODgwNjM3Mjgy.GPOYC2dY4Hjx0n_ngocg8ZowgWPmzCx_4lTNIcm6vdgg.o2PoICOFvsaCIgDL4Kh-ODHal6nwFSSMn3nMfRm8Gjsg.PNG/%BD%C5%BC%BC%B4%EB_%BD%E6%B3%D7%C0%CF.png?type=s3",
     "date": "2026-12-10T11:53:56+09:00",
     "region": "노원",
-    "service": ""
+    "service": "징크"
   },
   {
     "title": "포천 외벽단열, 메탈사이딩을 고를 때 단열재도 함께 보는 이유",
@@ -451,4 +451,4 @@ window.BLOG_POSTS = [
     "service": "기와"
   }
 ];
-window.BLOG_ARCHIVE = ["00001.json?v=47cf8ad563cc"];
+window.BLOG_ARCHIVE = ["00001.json?v=de8aa2a7fbd8"];

@@ -362,7 +362,7 @@
       '#cases .sec-head', '#cases .ba', '#cases .gallery', '#reviews .h-section', '#review-grid', '.cta-band-in',
       '.process .h-section', '.steps-wrap', '.area-copy .h-section', '.area-list', '.area-map',
       '#blog .sec-head', '#blog .lead', '#blog-grid', '.faq .h-section', '.faq details', '.faq .more-link',
-      '.quote-intro', '.quote-steps'];
+      '.quote-intro', '.quote-panel'];
     const secs = $$('main > section, main > aside').filter((x) => x !== hero);
     secs.forEach((sec) => {
       $$(REVEAL.join(','), sec).forEach((el, i) => { el.setAttribute('data-reveal', ''); el.style.setProperty('--d', i); });
@@ -648,6 +648,417 @@
     });
     const obs = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-40% 0px -55% 0px' });
     $$('.svc').forEach((s) => obs.observe(s));
+  }
+
+  /* ───────── 온라인 무료 견적·상담 신청 폼 ───────── */
+  const form = $('#quote-form');
+  const doneBox = $('#quote-done');
+  const quotePanel = $('#quote-form-anchor');
+  if (form) {
+    const DB_ENDPOINT = (CFG.DB_ENDPOINT || '').trim();
+    const DB_CLIENT = (CFG.DB_CLIENT || '신세대 지붕공사').trim();
+    const DB_LIVE_ENABLED = CFG.DB_LIVE_ENABLED === true;
+    const DB_EFFECTIVE_AT = CFG.DB_EFFECTIVE_AT;
+    const DB_DISCLOSURES = (CFG.DB_DISCLOSURES && typeof CFG.DB_DISCLOSURES === 'object') ? CFG.DB_DISCLOSURES : {};
+    const REQUIRED_DISCLOSURE_KEYS = [
+      'retentionPeriod',
+      'consentVersion',
+      'noticeDate',
+      'effectiveDate',
+      'overseasRecipient',
+      'overseasContact',
+      'overseasCountry',
+      'inquiryContact',
+    ];
+    const isConfirmedText = (v) => typeof v === 'string' && v.trim().length > 0 && !/[\[\]]|확인\s*필요|예정|미확정|pending/i.test(v);
+    const dbDisclosuresReady = REQUIRED_DISCLOSURE_KEYS.every((k) => isConfirmedText(DB_DISCLOSURES[k]));
+    const dbTimeReady = Number.isFinite(DB_EFFECTIVE_AT) && Date.now() >= DB_EFFECTIVE_AT;
+    const dbLiveReady = DB_LIVE_ENABLED && dbTimeReady && dbDisclosuresReady && Boolean(DB_ENDPOINT) && Boolean(DB_CLIENT);
+    const qsForm = new URLSearchParams(location.search);
+    const formUnlocked = dbLiveReady;
+
+    const lockBanner = $('#quote-lock-banner', form);
+    const fieldset = $('#quote-fieldset', form);
+    const nameEl = $('#f-name', form);
+    const phoneEl = $('#f-phone', form);
+    const regionEl = $('#f-region', form);
+    const msgEl = $('#f-msg', form);
+    const agreeEl = $('#f-agree', form);
+    const submitBtn = $('#f-submit', form);
+    const submitLabel = $('.btn-label', submitBtn);
+    const readySubmitText = (submitBtn && submitBtn.dataset.readyLabel) || '무료 견적 신청하기';
+    const lockedSubmitText = submitLabel ? submitLabel.textContent : '온라인 접수 준비 중 (전화 상담 가능)';
+    const sendStatus = $('#e-send', form);
+    const retryWrap = $('#retry-wrap', form);
+    const retryBtn = $('#f-retry', form);
+
+    // 실제 입력 영역이 화면에 들어오거나 초점을 받을 때만 모바일 하단 바를 숨김
+    let formVisible = false;
+    let formFocused = false;
+    const syncInQuote = () => {
+      document.body.classList.toggle('in-quote', formVisible || formFocused);
+    };
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([e]) => {
+        formVisible = !!(e && e.isIntersecting);
+        syncInQuote();
+      }, { threshold: 0.28 }).observe(form);
+    }
+    const panelFocusTarget = quotePanel || form;
+    panelFocusTarget.addEventListener('focusin', (e) => {
+      if (e.target && e.target !== panelFocusTarget) {
+        formFocused = true;
+        syncInQuote();
+      }
+    });
+    panelFocusTarget.addEventListener('focusout', () => {
+      setTimeout(() => {
+        formFocused = panelFocusTarget.contains(document.activeElement) && document.activeElement !== panelFocusTarget;
+        syncInQuote();
+      }, 0);
+    });
+
+    // 허용 코드만 메모리 변수로 기록 (브라우저 저장소 미사용)
+    const ALLOWED_PAGES = { index: 'home', contact: 'contact' };
+    const ALLOWED_ROUTES = { index: '/', contact: '/contact/' };
+    const ALLOWED_CTAS = new Set(['direct', 'header', 'm-menu', 'hero', 'band-cases', 'mobile-bar']);
+    const ALLOWED_UTM_SOURCES = new Set(['naver', 'google', 'daum', 'youtube', 'kakao']);
+    const ALLOWED_UTM_CAMPAIGNS = new Set(['roof', 'waterproof', 'gutter', 'brand']);
+    let lastCta = 'direct';
+
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href="#quote-form-anchor"], a[href="#quote"]');
+      if (!a) return;
+      const cta = (a.dataset.cta || '').trim();
+      if (ALLOWED_CTAS.has(cta)) lastCta = cta;
+      if (quotePanel && a.getAttribute('href') === '#quote-form-anchor') {
+        setTimeout(() => {
+          quotePanel.focus({ preventScroll: true });
+        }, reduce ? 0 : 350);
+      }
+    });
+
+    // 허용 문자 및 +82/010 11자리 엄격 검증
+    const ALLOWED_PHONE_CHARS = /^[\d\s\-()+]+$/;
+    const normalizePhoneDigits = (raw) => {
+      let d = String(raw || '').replace(/\D/g, '');
+      if (d.startsWith('8210') && d.length === 12) d = '0' + d.slice(2);
+      else if (d.startsWith('82010') && d.length === 13) d = d.slice(2);
+      return d;
+    };
+    const formatPhoneDisplay = (raw) => {
+      const d = normalizePhoneDigits(raw);
+      if (d.length > 11) return String(raw || '').trim();
+      if (d.length < 4) return d;
+      if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`;
+      return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
+    };
+    phoneEl.addEventListener('input', () => {
+      const raw = phoneEl.value;
+      if (!raw || !ALLOWED_PHONE_CHARS.test(raw) || raw.includes('+')) return;
+      const digits = normalizePhoneDigits(raw);
+      if (digits.length <= 11) {
+        phoneEl.value = formatPhoneDisplay(digits);
+      }
+    });
+
+    const setFieldError = (el, errId, msg) => {
+      const box = el.closest('.field') || el.closest('.consent-box');
+      if (box) box.classList.toggle('has-error', !!msg);
+      const errNode = $('#' + errId, form);
+      if (errNode) {
+        errNode.textContent = msg || '';
+        errNode.classList.toggle('show', !!msg);
+      }
+      el.setAttribute('aria-invalid', msg ? 'true' : 'false');
+      return !msg;
+    };
+
+    const validateName = () => {
+      const v = nameEl.value.trim();
+      if (!v) return '이름을 입력해 주세요.';
+      if (v.length < 2) return '이름은 2자 이상 입력해 주세요.';
+      return '';
+    };
+    const validatePhone = () => {
+      const raw = phoneEl.value.trim();
+      if (!raw) return '회신받으실 휴대폰 번호를 입력해 주세요.';
+      if (!ALLOWED_PHONE_CHARS.test(raw)) {
+        return '숫자와 하이픈(-)만 사용해 010-0000-0000 형식으로 입력해 주세요.';
+      }
+      if (raw.includes('+') && !/^\+82[\s\-()]?0?10[\d\s\-()]*$/.test(raw)) {
+        return '010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.';
+      }
+      const d = normalizePhoneDigits(raw);
+      if (d.length > 11) return '휴대폰 번호가 11자리를 넘습니다. 010-0000-0000 형식으로 확인해 주세요.';
+      if (!/^010\d{8}$/.test(d)) return '010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.';
+      if (/^010(\d)\1{7}$/.test(d)) return '올바른 회신 연락처를 입력해 주세요.';
+      return '';
+    };
+    const validateRegion = () => (!regionEl.value ? '시공 지역을 선택해 주세요.' : '');
+    const validateAgree = () => (!agreeEl.checked ? '견적·상담 접수를 위한 개인정보 수집·이용에 동의해 주세요.' : '');
+
+    const RULES = [
+      [nameEl, 'e-name', validateName, 'input'],
+      [phoneEl, 'e-phone', validatePhone, 'input'],
+      [regionEl, 'e-region', validateRegion, 'change'],
+      [agreeEl, 'e-agree', validateAgree, 'change'],
+    ];
+
+    RULES.forEach(([el, errId, fn, ev]) => {
+      el.addEventListener(ev, () => {
+        if (el.getAttribute('aria-invalid') === 'true' && !fn()) setFieldError(el, errId, '');
+      });
+    });
+
+    const clearSendStatus = () => {
+      sendStatus.textContent = '';
+      sendStatus.className = 'form-status';
+      if (retryWrap) retryWrap.hidden = true;
+    };
+    const showSendStatus = (kind, html, showRetry = false) => {
+      sendStatus.className = `form-status ${kind === 'info' ? 'is-info' : 'is-err'}`;
+      sendStatus.innerHTML = html;
+      if (retryWrap) retryWrap.hidden = !showRetry;
+    };
+
+    const setBusy = (busy) => {
+      submitBtn.classList.toggle('is-loading', busy);
+      submitBtn.setAttribute('aria-disabled', busy ? 'true' : 'false');
+      if (submitLabel) submitLabel.textContent = busy ? '접수 확인 중…' : (formUnlocked ? readySubmitText : lockedSubmitText);
+      else submitBtn.textContent = busy ? '접수 확인 중…' : (formUnlocked ? readySubmitText : lockedSubmitText);
+    };
+
+    // 브라우저 저장소(sessionStorage/localStorage)에 번호·이름·문의내용을 남기지 않는 메모리 전용 60초 중복 방지
+    const dupSalt = `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+    const recentDup = new Map();
+    const fingerprintPhone = (phoneDigits) => {
+      const s = `${dupSalt}|${DB_CLIENT}|${phoneDigits}`;
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+        h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+      }
+      return `${h1.toString(36)}_${h2.toString(36)}`;
+    };
+    const checkLocalDup = (phoneDigits) => {
+      const fp = fingerprintPhone(phoneDigits);
+      const ts = recentDup.get(fp) || 0;
+      if (!ts) return false;
+      if (Date.now() - ts >= 60000) {
+        recentDup.delete(fp);
+        return false;
+      }
+      return true;
+    };
+    const markLocalDup = (phoneDigits) => {
+      const fp = fingerprintPhone(phoneDigits);
+      recentDup.set(fp, Date.now());
+      setTimeout(() => {
+        const ts = recentDup.get(fp) || 0;
+        if (ts && Date.now() - ts >= 60000) recentDup.delete(fp);
+      }, 60500);
+    };
+
+    const clearFormValues = () => {
+      form.reset();
+      nameEl.value = '';
+      phoneEl.value = '';
+      regionEl.value = '';
+      msgEl.value = '';
+      $$('input[name="공사종류"]', form).forEach((c) => { c.checked = false; });
+      agreeEl.checked = false;
+      if (form.elements.website) form.elements.website.value = '';
+      RULES.forEach(([el, errId]) => setFieldError(el, errId, ''));
+      clearSendStatus();
+    };
+
+    const showDone = ({ id, region, services }) => {
+      clearFormValues();
+      if (!doneBox) return;
+      const idEl = $('#done-id', doneBox);
+      if (idEl) idEl.textContent = id;
+      const summaryEl = $('#done-summary', doneBox);
+      if (summaryEl) summaryEl.textContent = services ? `${region} · ${services}` : region;
+      form.hidden = true;
+      doneBox.hidden = false;
+      doneBox.focus();
+    };
+
+    const resetBtn = $('#done-reset');
+    if (resetBtn && doneBox) {
+      resetBtn.addEventListener('click', () => {
+        clearFormValues();
+        doneBox.hidden = true;
+        form.hidden = false;
+        if (formUnlocked) nameEl.focus();
+      });
+    }
+
+    const SERVER_ERR = {
+      phone: '휴대폰 번호 형식을 다시 확인해 주세요. (010-0000-0000)',
+      consent: '개인정보 수집·이용 동의가 확인되지 않았습니다. 동의란을 체크해 주세요.',
+      client: '전용 접수 시트 연결을 확인하지 못했습니다. 잠시 후 다시 시도하거나 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.',
+      server: '일시적인 서버 오류로 저장을 확인하지 못했습니다. 입력하신 내용은 그대로 유지되어 있습니다.',
+    };
+
+    let submitting = false;
+    const handleSubmit = async () => {
+      if (!formUnlocked) return;
+      if (submitting) return;
+      clearSendStatus();
+
+      let firstInvalid = null;
+      RULES.forEach(([el, errId, fn]) => {
+        const ok = setFieldError(el, errId, fn());
+        if (!ok && !firstInvalid) firstInvalid = el;
+      });
+      if (firstInvalid) {
+        firstInvalid.focus();
+        return;
+      }
+
+      const hpVal = (form.elements.website && form.elements.website.value || '').trim();
+      if (hpVal) {
+        showSendStatus('info', '정상적인 요청으로 확인되지 않아 전송하지 않았습니다.');
+        return;
+      }
+
+      const phoneDigits = normalizePhoneDigits(phoneEl.value);
+      if (checkLocalDup(phoneDigits)) {
+        showSendStatus(
+          'info',
+          '방금 같은 연락처로 접수가 완료되었습니다. 1분 뒤 다시 신청하시거나 급하신 경우 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 바로 전화해 주세요.'
+        );
+        return;
+      }
+
+      const services = $$('input[name="공사종류"]:checked', form).map((c) => c.value);
+      const servicesText = services.join(', ');
+      const pageKey = document.body.dataset.page || 'index';
+      const pageCode = ALLOWED_PAGES[pageKey] || 'home';
+      const routePath = ALLOWED_ROUTES[pageKey] || '/';
+      const ctaCode = ALLOWED_CTAS.has(lastCta) ? lastCta : 'direct';
+      const rawSource = (qsForm.get('utm_source') || '').trim().toLowerCase();
+      const rawCampaign = (qsForm.get('utm_campaign') || '').trim().toLowerCase();
+      const safeSource = ALLOWED_UTM_SOURCES.has(rawSource) ? rawSource : '';
+      const safeCampaign = ALLOWED_UTM_CAMPAIGNS.has(rawCampaign) ? rawCampaign : '';
+      const consentVersion = DB_DISCLOSURES.consentVersion.trim();
+
+      const payload = {
+        client: DB_CLIENT,
+        이름: nameEl.value.trim(),
+        연락처: phoneDigits,
+        시공지역: regionEl.value,
+        공사종류: servicesText,
+        문의내용: msgEl.value.trim(),
+        개인정보동의: '동의',
+        동의버전: consentVersion,
+        신청위치: `${pageCode} / ${ctaCode}`,
+        utm_source: safeSource,
+        utm_campaign: safeCampaign,
+        utm_content: '',
+        유입페이지: routePath,
+        website: '',
+      };
+
+      if (!dbLiveReady) {
+        showSendStatus(
+          'info',
+          '온라인 견적 접수는 준비 중입니다. 지금 바로 상담이 필요하시면 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.'
+        );
+        return;
+      }
+
+      submitting = true;
+      setBusy(true);
+      try {
+        let data;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        try {
+          const res = await fetch(DB_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+            signal: ctrl.signal,
+          });
+          if (!res.ok) throw new Error('HTTP_' + res.status);
+          data = await res.json();
+        } finally {
+          clearTimeout(timer);
+        }
+
+        if (data && data.ok === true && data.duplicate === true) {
+          showSendStatus(
+            'info',
+            '같은 연락처로 방금 접수된 내역이 있습니다. 1분 뒤 다시 시도하시거나 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.'
+          );
+          return;
+        }
+        if (data && data.ok === true && typeof data.id === 'string' && data.id.trim().length > 0) {
+          markLocalDup(phoneDigits);
+          showDone({
+            id: data.id.trim(),
+            region: payload.시공지역,
+            services: payload.공사종류,
+          });
+          return;
+        }
+        const errCode = data && data.error;
+        const msg = SERVER_ERR[errCode] || '저장이 최종 확인되지 않았습니다. 입력하신 내용은 유지되어 있으니 다시 시도하거나 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.';
+        showSendStatus('err', msg, errCode !== 'phone' && errCode !== 'consent');
+      } catch (err) {
+        const isAbort = err && err.name === 'AbortError';
+        showSendStatus(
+          'err',
+          isAbort
+            ? '응답 시간이 초과되어 저장 여부를 확인하지 못했습니다. 잠시 후 다시 시도하시거나 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.'
+            : '네트워크 오류로 접수를 저장하지 못했습니다. 입력하신 내용은 그대로 유지되어 있으니 다시 시도하거나 <a href="tel:01048648504" class="nowrap">010-4864-8504</a>로 전화해 주세요.',
+          true
+        );
+      } finally {
+        submitting = false;
+        setBusy(false);
+      }
+    };
+
+    // 기본 submit·Enter 경로를 먼저 차단한 뒤 승인·준비가 확인된 경우에만 입력·제출 잠금 해제
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (formUnlocked) handleSubmit();
+    });
+    form.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return;
+      e.preventDefault();
+      if (formUnlocked) handleSubmit();
+    });
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => handleSubmit());
+    }
+
+    if (formUnlocked) {
+      if (lockBanner) lockBanner.hidden = true;
+      if (fieldset) fieldset.disabled = false;
+      submitBtn.disabled = false;
+      submitBtn.setAttribute('aria-disabled', 'false');
+      submitBtn.type = 'submit';
+      if (submitLabel) submitLabel.textContent = readySubmitText;
+      $$('[data-ready-text]').forEach((el) => {
+        if (el.dataset.readyText) el.textContent = el.dataset.readyText;
+      });
+    } else {
+      if (lockBanner) lockBanner.hidden = false;
+      if (fieldset) fieldset.disabled = true;
+      submitBtn.disabled = true;
+      submitBtn.setAttribute('aria-disabled', 'true');
+      submitBtn.type = 'button';
+      if (submitLabel) submitLabel.textContent = lockedSubmitText;
+    }
   }
 
   requestTick();

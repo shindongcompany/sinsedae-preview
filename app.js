@@ -508,13 +508,33 @@
     const filtersBox = $('#filters');
     const count = $('#list-count');
     const more = $('#list-more');
+    const archive = $('#archive-more');
+    const pages = [...(window.BLOG_ARCHIVE || [])];
+    if (archive) archive.addEventListener('click', async () => {
+      archive.disabled = true;
+      try {
+        const response = await fetch('./archive/' + pages[0]);
+        if (!response.ok) throw new Error('archive');
+        const older = await response.json();
+        all.push(...older);
+        pages.shift();
+        state.n += PAGE;
+        archive.textContent = '이전 글 불러오기';
+        render();
+      } catch {
+        archive.textContent = '이전 글 다시 불러오기';
+      } finally {
+        archive.disabled = false;
+      }
+    });
     const match = (p) => (!state.service || p.service === state.service)
-      && (!state.region || (state.region === '기타' ? !MAIN5.includes(p.region) : p.region === state.region));
+      && (!state.region || (state.region === '기타' ? p.region && !MAIN5.includes(p.region) : p.region === state.region));
     const render = () => {
       const hit = all.filter(match);
       list.innerHTML = hit.slice(0, state.n).map(postCard).join('') || emptyMsg;
       count.textContent = `${hit.length}건`;
       more.hidden = hit.length <= state.n;
+      if (archive) archive.hidden = !pages.length || !more.hidden;
     };
     const flip = () => flipRender(list, render);
     bindFilters(filtersBox, state, () => { state.n = PAGE; flip(); });

@@ -1,0 +1,54 @@
+name: Refresh Naver blog
+on:
+  schedule:
+    # KST 05:17 through 02:17. Skip UTC 18 and 19.
+    - cron: '17 0-17,20-23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: naver-blog
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check delayed starts
+        id: clock
+        run: |
+          case "$(TZ=Asia/Seoul date +%H)" in
+            03|04) echo 'skip=true' >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.clock.outputs.skip != 'true'
+        with:
+          ref: main
+      - name: Publish only changed snapshots
+        if: steps.clock.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          allowed() {
+            case "$(TZ=Asia/Seoul date +%H)" in
+              03|04) exit 0 ;;
+            esac
+          }
+          allowed
+          python3 .github/scripts/blog.py
+          git add blog-data.js blog/index.html cases/index.html index.html service/index.html
+          if test -d blog/archive; then git add blog/archive; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh Naver blog snapshot'
+          allowed
+          git push origin HEAD:main
+          # Token pushes do not trigger a branch-based Pages build.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

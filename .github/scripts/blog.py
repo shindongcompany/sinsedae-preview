@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import urllib.request
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import escape
 from html.parser import HTMLParser
@@ -98,6 +98,13 @@ def cards(posts):
     return '\n'.join(result)
 
 
+def related(posts, html):
+    # Match the three links per service rendered by app.js.
+    return [[(p['link'], p['title'], p['thumb']) for p in posts[:50]
+             if p['service'] == service][:3]
+            for service in re.findall(r'class="svc-cases" data-service="([^"]+)"', html)]
+
+
 def refresh(raw):
     incoming = parse(raw)
     data = DATA.read_text(encoding='utf8')
@@ -113,6 +120,9 @@ def refresh(raw):
     if posts == old:
         return
     outputs = {}
+    sitemap = Path('sitemap.xml')
+    xml = sitemap.read_text(encoding='utf8')
+    today = datetime.now(KST).date().isoformat()
     chunks = []
     for i in range(50, len(posts), 50):
         path = ARCHIVE / f'{i//50:05}.json'
@@ -133,6 +143,19 @@ def refresh(raw):
             if n != 1:
                 raise ValueError(page)
         outputs[path] = html
+        # Ignore cache-only changes. The blog includes the entire archive.
+        if page == 'service/index.html':
+            changed = related(posts, html) != related(old, html)
+        else:
+            changed = page == 'blog/index.html' or posts[:3] != old[:3]
+        if changed:
+            url = 'https://shinsedaeroof.com/' + page.removesuffix('index.html')
+            pattern = re.escape(f'<loc>{url}</loc>') + r'<lastmod>\d{4}-\d{2}-\d{2}</lastmod>'
+            xml, n = re.subn(pattern, f'<loc>{url}</loc><lastmod>{today}</lastmod>', xml)
+            if n != 1:
+                raise ValueError(url)
+    ET.fromstring(xml)
+    outputs[sitemap] = xml
     ARCHIVE.mkdir(exist_ok=True)
     for path, content in outputs.items():
         path.write_bytes(content.encode('utf8'))

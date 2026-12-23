@@ -67,7 +67,7 @@ jobs:
           }
           allowed
           python3 .github/scripts/blog.py
-          git add blog-data.js blog/index.html cases/index.html index.html service/index.html
+          git add sitemap.xml blog-data.js blog/index.html cases/index.html index.html service/index.html
           if test -d blog/archive; then git add blog/archive; fi
           if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'

@@ -165,8 +165,12 @@ def digest(content):
     return hashlib.sha256(content.encode()).hexdigest()[:12]
 
 
-if __name__ == '__main__':
+def collect():
     with urllib.request.urlopen(RSS, timeout=20) as response:
         if response.status != 200:
             raise ValueError(response.status)
         refresh(response.read(2_000_001))
+
+
+if __name__ == '__main__':
+    collect()

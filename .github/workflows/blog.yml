@@ -1,12 +1,11 @@
 name: Refresh Naver blog
 on:
   schedule:
-    # KST 18:17, 19:17, 20:17, 21:17.
-    - cron: '17 9-12 * * *'
+    # Hourly KST 05:17 through 01:17. Recheck actual time on the runner.
+    - cron: '17 0-16,20-23 * * *'
   workflow_dispatch:
 
 permissions:
-  actions: read
   contents: write
   pages: write
 
@@ -20,64 +19,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Check delayed starts
-        id: clock
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          export TZ=Asia/Seoul
-          hour=$(date +%H)
-          case "$hour" in
-            02|03|04) echo 'skip=true' >> "$GITHUB_OUTPUT"; exit 0 ;;
-          esac
-          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then exit 0; fi
-
-          # A delayed run from yesterday must not consume tonight's slot.
-          if (( 10#$hour < 18 )); then
-            echo 'skip=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          repo="repos/$GITHUB_REPOSITORY"
-          evening="$(date +%F)T09:00:00Z"
-          successes=$(gh api "$repo/actions/workflows/blog.yml/runs?branch=main&status=success&created=%3E%3D$evening&per_page=1" --jq '.total_count')
-          if (( successes > 0 )); then
-            echo 'skip=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # A push may have succeeded before Pages failed. Retry only Pages.
-          since=$(date -u -d "$(date +%F) 00:00:00 +0900" +%FT%TZ)
-          pushed=$(gh api "$repo/commits?sha=main&path=blog-data.js&since=$since&per_page=100" --jq '[.[] | select(.author.login == "github-actions[bot]")] | length')
-          if (( pushed > 0 )); then echo 'posted=true' >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-        if: steps.clock.outputs.skip != 'true'
         with:
           ref: main
-      - name: Update snapshot
-        if: steps.clock.outputs.skip != 'true' && steps.clock.outputs.posted != 'true'
-        run: |
-          set -euo pipefail
-          allowed() {
-            local hour=$(TZ=Asia/Seoul date +%H)
-            if [[ "$GITHUB_EVENT_NAME" == schedule ]] && (( 10#$hour < 18 )); then exit 0; fi
-            case "$hour" in
-              02|03|04) exit 0 ;;
-            esac
-          }
-          allowed
-          python3 .github/scripts/blog.py
-          git add sitemap.xml blog-data.js blog/index.html cases/index.html index.html service/index.html
-          if test -d blog/archive; then git add blog/archive; fi
-          if ! git diff --cached --quiet; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m 'Refresh Naver blog snapshot'
-            allowed
-            git push origin HEAD:main
-          fi
+          fetch-depth: 0
+      - name: Update snapshot at most once per 24 hours
+        run: python3 .github/scripts/refresh_blog.py
+      # Retry failed builds even during the snapshot cooldown.
       - name: Reconcile Pages
-        if: steps.clock.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/pages.py
